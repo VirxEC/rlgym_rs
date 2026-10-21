@@ -1,11 +1,13 @@
+#[cfg(feature = "vis")]
 use std::io;
 
-use rlviser_rocketsim::ArenaRlviserExt;
 pub use rocketsim;
 use rocketsim::{
     Arena, ArenaEvent, BallState, BoostPadConfig, BoostPadState, CarControls, CarInfo, CarState,
     GameMode, consts,
 };
+#[cfg(feature = "vis")]
+use rocketsim_vis::ArenaVisExt;
 
 pub type FullObs = Vec<Vec<f32>>;
 pub type ActionMasks = Vec<Vec<bool>>;
@@ -129,27 +131,48 @@ where
         }
     }
 
-    /// Enables rendering via RLViser.
+    /// Attach or detach the rocketsim viewer.
+    #[cfg(feature = "vis")]
     ///
-    /// Note that this is not intended for high-performance use and may significantly slow down the environment.
-    /// Usage is only suitable for real-time+ rendering, such as for debugging or visualization purposes.
-    pub fn set_rlviser_enabled(&mut self, enabled: bool) {
-        self.arena.set_rlviser_enabled(enabled).unwrap();
+    /// The viewer is for debugging and visualization. It can reduce
+    /// environment performance.
+    pub fn set_vis_enabled(&mut self, enabled: bool) -> io::Result<()> {
+        self.arena.try_set_vis_enabled(enabled)
     }
 
-    /// Process control and state messages received from RLViser.
-    pub fn handle_rlviser_messages(&mut self) -> io::Result<()> {
-        self.arena.handle_rlviser_messages()
+    /// Attach to a viewer at a numeric socket address, or detach with `None`.
+    #[cfg(feature = "vis")]
+    ///
+    /// Unlike [`Self::set_vis_enabled`], this does not start a viewer process.
+    pub fn set_net_vis(&mut self, addr: Option<&str>) -> io::Result<()> {
+        self.arena.try_set_net_vis(addr)
     }
 
-    /// Returns whether RLViser has currently paused the simulation.
-    pub fn rlviser_paused(&self) -> bool {
-        self.arena.rlviser_paused()
+    /// Return whether the viewer is connected to this arena.
+    #[cfg(feature = "vis")]
+    pub fn vis_connected(&self) -> bool {
+        self.arena.vis_connected()
     }
 
-    /// Returns the simulation speed requested by RLViser.
-    pub fn rlviser_speed(&self) -> f32 {
-        self.arena.rlviser_speed()
+    /// Return the latest viewer controls and action request, if available.
+    #[cfg(feature = "vis")]
+    pub fn latest_vis_controls(&self) -> Option<rocketsim_vis::proto::ControlMsg> {
+        self.arena.latest_vis_controls()
+    }
+
+    /// Consume pending action requests from the viewer.
+    #[cfg(feature = "vis")]
+    ///
+    /// Bit 0 requests reset, bit 1 requests a dribble, and bit 2 requests a
+    /// ball launch. This method does not perform the requested action.
+    pub fn take_vis_actions(&mut self) -> u8 {
+        self.arena.take_vis_actions()
+    }
+
+    /// Return a retained-scene renderer when a viewer is attached.
+    #[cfg(feature = "vis")]
+    pub fn debug_renderer(&self) -> Option<rocketsim_vis::debug::DebugRenderer> {
+        self.arena.debug_renderer()
     }
 
     pub fn get_obs_space(&self) -> usize {

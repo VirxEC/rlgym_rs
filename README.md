@@ -183,21 +183,31 @@ fn get_action_delay() -> u8; // extra latency sim, default 0
 - [ ] NaN in obs/rewards? Debug asserts will catch it — check div-by-zero.
 - [ ] Events empty? You used `arena.step_tick()` instead of `env.step_tick()`.
 - [ ] Reward needs touches? Don't use step boundaries — use `on_tick`.
-- [ ] Slow render? RLViser is debug-only. Don't use it for training.
+- [ ] Slow rendering? The viewer is for debugging. Do not use it for training.
 
 ---
 
-## RLViser (debug rendering)
+## rocketsim viewer
 
-Off by default. On only for debugging.
+The `vis` Cargo feature is enabled by default. The viewer stays detached until
+you enable it. Build with `--no-default-features` to omit `rocketsim_vis` and
+the visualizer methods. Enable the viewer for debugging and visualization.
 
 ```rust
-env.set_rlviser_enabled(true);
-env.handle_rlviser_messages()?;
-if env.rlviser_paused() { /* ... */ }
+env.set_vis_enabled(true)?;
+if env.vis_connected() {
+    // The viewer is connected.
+}
 ```
 
-> Slow. Real-time only. Never for training throughput.
+Use `set_net_vis(Some(addr))` to connect to a viewer without starting it.
+Use `latest_vis_controls()` to read fresh viewer input. Check the car index
+before applying its controls. Use `take_vis_actions()` to consume reset,
+dribble, or launch requests. These methods return requests. The environment
+does not perform them.
+
+Use `debug_renderer()` to draw retained scene data while a viewer is attached.
+Viewer attachment can reduce performance. Do not use it for training throughput.
 
 ---
 
