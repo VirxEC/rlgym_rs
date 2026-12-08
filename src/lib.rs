@@ -5,14 +5,33 @@ pub use rocketsim;
 #[cfg(feature = "dropshot")]
 use rocketsim::TileStates;
 use rocketsim::{
-    Arena, ArenaEvent, BallState, BoostPadConfig, BoostPadState, CarControls, CarInfo, CarState,
-    GameMode, consts,
+    Arena, ArenaEvent, ArenaStepBuffers, BallState, BoostPadConfig, BoostPadState, CarControls,
+    CarInfo, CarState, GameMode, consts,
 };
 #[cfg(feature = "vis")]
 use rocketsim_vis::ArenaVisExt;
 
 pub type FullObs = Vec<Vec<f32>>;
 pub type ActionMasks = Vec<Vec<bool>>;
+
+/// What a pooled observation entity slot represents, for debug rendering.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum EntityDebugKind {
+    #[default]
+    Teammate,
+    Opponent,
+    BigBoostPad,
+    SmallBoostPad,
+}
+
+/// World-space target for one pooled entity slot of one agent.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct EntityDebugTarget {
+    /// Stable arena index of the car or boost pad this slot refers to.
+    pub entity_id: usize,
+    pub position: [f32; 3],
+    pub kind: EntityDebugKind,
+}
 
 #[derive(Debug, Clone)]
 pub struct GameState {
@@ -340,12 +359,30 @@ where
     pub fn step_physics(&mut self, ticks: u8) {
         for _ in 0..ticks {
             self.arena.step_tick();
-
-            let arena = &self.arena;
-            let tick_events = arena.get_last_step_events();
-            self.shared_info.on_tick(arena, tick_events);
-            self.events.extend_from_slice(tick_events);
+            self.after_tick();
         }
+    }
+
+    /// Advance the simulator using caller-owned step storage.
+    ///
+    /// This is [`Self::step_physics`] with [`ArenaStepBuffers`] exchanged for
+    /// the arena's own temporary solver and contact storage on every tick.
+    /// Reuse one buffer set for all the arenas a worker thread steps: the
+    /// arenas then keep only their world state, and the scratch storage stays
+    /// warm on the worker instead of growing once per arena.
+    pub fn step_physics_with_buffers(&mut self, ticks: u8, buffers: &mut ArenaStepBuffers) {
+        for _ in 0..ticks {
+            self.arena.step_tick_with_buffers(buffers);
+            self.after_tick();
+        }
+    }
+
+    /// Per-tick bookkeeping shared by both stepping paths.
+    fn after_tick(&mut self) {
+        let arena = &self.arena;
+        let tick_events = arena.get_last_step_events();
+        self.shared_info.on_tick(arena, tick_events);
+        self.events.extend_from_slice(tick_events);
     }
 
     /// Advance the simulator by a single tick.
@@ -400,6 +437,18 @@ pub trait SharedInfoProvider {
     /// Called once per simulator tick inside [`Env::step_physics`].
     fn on_tick(&mut self, arena: &Arena, tick_events: &[ArenaEvent]) {
         let _ = (arena, tick_events);
+    }
+
+    /// Publish entity slots for pooled-observation debug rendering.
+    ///
+    /// The outer vector follows observation order (one entry per car); the
+    /// inner vector follows the model's entity order: peers first, then boost
+    /// pads. `None` marks a padded peer slot.
+    fn set_entity_debug_targets(&mut self, _targets: Vec<Vec<Option<EntityDebugTarget>>>) {}
+
+    /// Entity slots published by the observation builder, if any.
+    fn entity_debug_targets(&self) -> &[Vec<Option<EntityDebugTarget>>] {
+        &[]
     }
 }
 
