@@ -7,6 +7,7 @@ rust-version = "1.95"
 [features]
 default = ["vis"]
 vis = ["dep:rocketsim_vis"]
+dropshot = []
 
 [dependencies]
 rocketsim = "0.4.0"

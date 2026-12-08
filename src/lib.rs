@@ -2,6 +2,8 @@
 use std::io;
 
 pub use rocketsim;
+#[cfg(feature = "dropshot")]
+use rocketsim::TileStates;
 use rocketsim::{
     Arena, ArenaEvent, BallState, BoostPadConfig, BoostPadState, CarControls, CarInfo, CarState,
     GameMode, consts,
@@ -19,6 +21,10 @@ pub struct GameState {
     pub ball: BallState,
     pub cars: Vec<(CarInfo, CarState)>,
     pub boost_pads: Vec<(BoostPadConfig, BoostPadState)>,
+    /// Dropshot tile damage grid. `Some` only in Dropshot mode. The field
+    /// exists only with the `dropshot` feature.
+    #[cfg(feature = "dropshot")]
+    pub tile_states: Option<TileStates>,
     pub events: Vec<ArenaEvent>,
 }
 
@@ -218,12 +224,20 @@ where
             GameMode::Dropshot | GameMode::Heatseeker | GameMode::TheVoid => Vec::new(),
         };
 
+        #[cfg(feature = "dropshot")]
+        let tile_states = match self.arena.game_mode() {
+            GameMode::Dropshot => Some(*self.arena.get_tile_states()),
+            _ => None,
+        };
+
         GameState {
             game_mode: self.arena.game_mode(),
             tick_count: self.arena.tick_count(),
             cars,
             ball,
             boost_pads,
+            #[cfg(feature = "dropshot")]
+            tile_states,
             events: self.events.clone(),
         }
     }
