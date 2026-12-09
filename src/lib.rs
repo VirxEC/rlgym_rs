@@ -22,6 +22,8 @@ pub enum EntityDebugKind {
     Opponent,
     BigBoostPad,
     SmallBoostPad,
+    /// A Dropshot floor tile (pooled entity slot in place of a boost pad).
+    Tile,
 }
 
 /// World-space target for one pooled entity slot of one agent.
